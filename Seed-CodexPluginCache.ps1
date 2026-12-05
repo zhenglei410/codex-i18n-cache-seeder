@@ -3,10 +3,6 @@ param()
 
 $ErrorActionPreference = 'Stop'
 
-if ($null -eq (Get-Command codex -ErrorAction SilentlyContinue)) {
-    throw 'The codex command is not available in PATH.'
-}
-
 $running = Get-CimInstance Win32_Process -Filter "Name='ChatGPT.exe'" -ErrorAction SilentlyContinue |
     Where-Object { $_.CommandLine -notmatch '--type=' }
 if ($running) {
@@ -19,6 +15,33 @@ $package = Get-AppxPackage -Name OpenAI.Codex |
 if ($null -eq $package) {
     throw 'OpenAI.Codex MSIX is not installed for the current user.'
 }
+
+$codexCommand = Get-Command codex -ErrorAction SilentlyContinue
+$codex = if ($null -ne $codexCommand) {
+    $codexCommand.Source
+}
+else {
+    $candidate = Get-ChildItem `
+        -LiteralPath (Join-Path $env:LOCALAPPDATA 'OpenAI\Codex\bin') `
+        -Filter codex.exe `
+        -Recurse `
+        -ErrorAction SilentlyContinue |
+        Sort-Object LastWriteTime -Descending |
+        Select-Object -First 1
+    if ($null -ne $candidate) {
+        $candidate.FullName
+    }
+    else {
+        $packageCodex = Join-Path $package.InstallLocation 'app\resources\codex.exe'
+        if (Test-Path -LiteralPath $packageCodex) {
+            $packageCodex
+        }
+    }
+}
+if ([string]::IsNullOrWhiteSpace($codex)) {
+    throw 'The Codex CLI executable was not found in PATH, LocalAppData, or the MSIX package.'
+}
+Write-Host "Using Codex CLI: $codex"
 
 $codexHome = Join-Path $HOME '.codex'
 $source = Join-Path $package.InstallLocation 'app\resources\plugins\openai-bundled'
@@ -36,15 +59,15 @@ else {
     Write-Host "Using existing bundled marketplace: $target"
 }
 
-$marketplaces = (& codex plugin marketplace list 2>&1 | Out-String)
+$marketplaces = (& $codex plugin marketplace list 2>&1 | Out-String)
 if ($marketplaces -notmatch '(?m)^openai-bundled\s') {
-    & codex plugin marketplace add $target | Out-Host
+    & $codex plugin marketplace add $target | Out-Host
     if ($LASTEXITCODE -ne 0) {
         throw 'Failed to register the openai-bundled marketplace.'
     }
 }
 
-$pluginJson = & codex plugin list --json 2>$null | Out-String
+$pluginJson = & $codex plugin list --json 2>$null | Out-String
 if ($LASTEXITCODE -ne 0) {
     throw 'Failed to read the installed plugin list.'
 }
@@ -73,13 +96,13 @@ foreach ($name in $defaults) {
     }
 
     Write-Host "Installing: $id"
-    & codex plugin add $id | Out-Host
+    & $codex plugin add $id | Out-Host
     if ($LASTEXITCODE -ne 0) {
         throw "Failed to install $id"
     }
 }
 
 Write-Host ''
-& codex plugin list --marketplace openai-bundled
+& $codex plugin list --marketplace openai-bundled
 Write-Host ''
 Write-Host 'Restart Codex and check whether the plugins are now available.'
