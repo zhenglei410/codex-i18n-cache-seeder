@@ -22,6 +22,8 @@ param(
 
     [switch]$ManualRestart,
 
+    [switch]$KeepOpenAfterSeed,
+
     [ValidateRange(0, 65535)]
     [int]$DiagnosticPort = 0
 )
@@ -1165,7 +1167,7 @@ else {
     Write-Host "Stale cache keys left untouched: $(@($result.staleCacheKeys).Count)"
 }
 
-if ($RestartAfterSuccess -or $DiagnoseAfterRestart -or $GracefulRestart -or $ManualRestart) {
+if ($RestartAfterSuccess -or $DiagnoseAfterRestart -or $GracefulRestart -or $ManualRestart -or $KeepOpenAfterSeed) {
     Write-Host "Reloading the Codex page to verify cache key persistence..."
     $persistence = Confirm-CurrentCacheAfterReload `
         -DebugPort $debugPort `
@@ -1195,7 +1197,10 @@ if ($RestartAfterSuccess -or $DiagnoseAfterRestart -or $GracefulRestart -or $Man
         } | Format-List
     }
 
-    if ($ManualRestart) {
+    if ($KeepOpenAfterSeed) {
+        Write-Host 'Cache injected. Codex remains open for normal use.' -ForegroundColor Green
+    }
+    elseif ($ManualRestart) {
         Write-Host ''
         Write-Host (
             'Please fully exit Codex now from its window or tray menu. ' +
