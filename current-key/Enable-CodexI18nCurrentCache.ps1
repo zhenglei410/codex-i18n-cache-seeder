@@ -20,6 +20,8 @@ param(
 
     [switch]$GracefulRestart,
 
+    [switch]$ManualRestart,
+
     [ValidateRange(0, 65535)]
     [int]$DiagnosticPort = 0
 )
@@ -1163,7 +1165,7 @@ else {
     Write-Host "Stale cache keys left untouched: $(@($result.staleCacheKeys).Count)"
 }
 
-if ($RestartAfterSuccess -or $DiagnoseAfterRestart -or $GracefulRestart) {
+if ($RestartAfterSuccess -or $DiagnoseAfterRestart -or $GracefulRestart -or $ManualRestart) {
     Write-Host "Reloading the Codex page to verify cache key persistence..."
     $persistence = Confirm-CurrentCacheAfterReload `
         -DebugPort $debugPort `
@@ -1193,7 +1195,28 @@ if ($RestartAfterSuccess -or $DiagnoseAfterRestart -or $GracefulRestart) {
         } | Format-List
     }
 
-    if ($GracefulRestart) {
+    if ($ManualRestart) {
+        Write-Host ''
+        Write-Host (
+            'Please fully exit Codex now from its window or tray menu. ' +
+            'The command will reopen it after all processes stop.'
+        ) -ForegroundColor Yellow
+        Write-Host 'Do not force-kill Codex while the command is waiting.' `
+            -ForegroundColor Yellow
+
+        if (-not (Wait-CodexRuntimeExit -WaitSeconds 600)) {
+            throw (
+                'Codex did not fully exit within 10 minutes. ' +
+                'Close it manually from its window or tray menu, then run the command again.'
+            )
+        }
+
+        Write-Host 'Codex was closed by the user. Waiting for storage to settle...'
+        Start-Sleep -Seconds 2
+        Start-CodexNormally
+        Write-Host 'Codex restarted normally after the user shutdown.'
+    }
+    elseif ($GracefulRestart) {
         Write-Host 'Requesting a graceful Codex shutdown with CDP Browser.close...'
         Request-CodexGracefulClose `
             -DebugPort $debugPort `

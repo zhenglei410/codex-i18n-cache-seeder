@@ -18,6 +18,8 @@ param(
 
     [switch]$GracefulRestart,
 
+    [switch]$ManualRestart,
+
     [ValidateRange(0, 65535)]
     [int]$DiagnosticPort = 0
 )
@@ -121,7 +123,7 @@ try {
         Port = $Port
         TimeoutSeconds = $TimeoutSeconds
     }
-    if (-not $NoAutoRestart -or $DiagnoseAfterRestart -or $GracefulRestart) {
+    if (-not $NoAutoRestart -or $DiagnoseAfterRestart -or $GracefulRestart -or $ManualRestart) {
         $coreArguments.RestartAfterSuccess = $true
     }
     if ($CurrentKeyOnly) {
@@ -134,12 +136,19 @@ try {
     if ($GracefulRestart) {
         $coreArguments.GracefulRestart = $true
     }
+    if ($ManualRestart) {
+        $coreArguments.ManualRestart = $true
+    }
 
     & ([scriptblock]::Create($scriptText)) @coreArguments
 
     Write-Host ''
     Write-Host '========================================' -ForegroundColor DarkGray
-    if ($GracefulRestart) {
+    if ($ManualRestart) {
+        Write-Host '[成功] 中文缓存已写入，Codex 已由用户关闭并重新正常启动。' -ForegroundColor Green
+        Write-Host '请检查界面是否显示中文。' -ForegroundColor Green
+    }
+    elseif ($GracefulRestart) {
         Write-Host '[成功] 中文缓存已写入，Codex 已优雅关闭并重新正常启动。' -ForegroundColor Green
         Write-Host '请检查界面是否显示中文。' -ForegroundColor Green
     }
